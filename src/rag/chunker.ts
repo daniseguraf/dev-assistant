@@ -69,7 +69,58 @@ export const chunkMarkdown = (markdown: string, filePath: string): Chunk[] => {
       currentChunk += paragraph + '\n\n';
     }
 
-    if (currentChunk.length > 0) {
+    if (currentChunk.trim().length > 0) {
+      const chunkContent = isHeading ? `${heading}\n\n${currentChunk.trim()}` : currentChunk.trim();
+
+      chunks.push({
+        id: `${fileName}-${globalPosition}`,
+        content: chunkContent,
+        metadata: {
+          source: filePath,
+          heading,
+          position: globalPosition,
+          charCount: chunkContent.length,
+        },
+      });
+
+      const finalParagraphs = currentChunk.trim().split(/\n\n+/);
+      lastParagraph = finalParagraphs[finalParagraphs.length - 1] ?? '';
+      globalPosition++;
     }
   }
+
+  return chunks;
+};
+
+export const processDirectory = async (dirPath: string): Promise<Chunk[]> => {
+  const allChunks: Chunk[] = [];
+  let entries;
+
+  try {
+    entries = await fs.readdir(dirPath, { withFileTypes: true });
+  } catch (error) {
+    throw new Error(`Error reading directory ${dirPath}: ${error}`);
+  }
+
+  const markdownFiles = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  for (const file of markdownFiles) {
+    const fullPath = path.join(dirPath, file.name);
+    let content: string;
+
+    try {
+      content = await fs.readFile(fullPath, 'utf-8');
+    } catch {
+      console.error(`Error reading file ${fullPath}`);
+      continue;
+    }
+
+    const chunks = chunkMarkdown(content, file.name);
+    allChunks.push(...chunks);
+    console.log(`Processed file ${file.name}... ${chunks.length} chunks created`);
+  }
+
+  return allChunks;
 };
